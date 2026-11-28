@@ -108,3 +108,58 @@ md0 : active raid1 nvme0n2[1]
   sudo mdadm --detail /dev/md127
   ```
 - Disk names can shift after removing a disk. Confirm the remaining disk with `lsblk`.
+
+---
+
+### 3) Recover the RAID 1 (Add a New Disk)
+
+**Steps:**
+
+1. Add a **new 20 GB hard disk** (same size or larger than the failed one) to the VM.
+2. Power the VM on.
+3. Run the commands below.
+
+```bash
+# Confirm the new disk name (e.g. nvme0n2 or nvme0n3) and array state
+lsblk
+cat /proc/mdstat
+
+# Add the new disk to the array
+sudo mdadm --manage /dev/md0 --add /dev/nvme0n2
+
+# Watch the rebuild
+cat /proc/mdstat
+
+# Optional: live view, refresh every 2 seconds (Ctrl+C to exit)
+watch -n 2 cat /proc/mdstat
+
+# Confirm both disks are active
+sudo mdadm --detail /dev/md0
+```
+
+> If the array is named `/dev/md127` after the reboot, use `/dev/md127` in place of `/dev/md0` in every command above.
+
+### Expected Output
+
+While rebuilding:
+
+```
+md0 : active raid1 nvme0n2[2] nvme0n3[1]
+      20954112 blocks super 1.2 [2/1] [_U]
+      [====>................]  recovery = 24.5% (5135360/20954112) finish=1.2min speed=215000K/sec
+```
+
+After the rebuild completes:
+
+```
+md0 : active raid1 nvme0n2[2] nvme0n3[1]
+      20954112 blocks super 1.2 [2/2] [UU]
+```
+
+`[UU]` means both mirrors are healthy again.
+
+### Notes / Corrections
+
+- **`--re-add` is the wrong option for a brand-new disk.** It only works for a disk that was previously a member of this array (the same disk, put back). A new blank disk has no RAID metadata, so `--re-add` fails. Use **`--add`** directly (the command in your history at step 539).
+- The new disk name may differ from the one you removed. Always check `lsblk` first, then use the name shown.
+- The new disk must be at least as large as the surviving disk, or `--add` will fail.
