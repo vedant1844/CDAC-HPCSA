@@ -38,7 +38,7 @@ RAID combines multiple physical disks into one logical unit to get **performance
 ### RAID 5 (Striping + Distributed Parity)
 - **Min disks:** 3
 - **Capacity:** (N−1) × disk size
-- **Fault tolerance:** 1 disk
+- **Fault tolerance:** 1 disk (Supports Failure)
 - **Performance:** Good reads, slower writes (the "write penalty" is 4 I/Os per write: read data, read parity, write data, write parity).
 - **Weakness:** A long rebuild on large disks risks a second failure or an unrecoverable read error (URE).
 - **Use:** File servers and general storage with small to medium disks.
