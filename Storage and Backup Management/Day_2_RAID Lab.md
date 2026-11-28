@@ -163,3 +163,81 @@ md0 : active raid1 nvme0n2[2] nvme0n3[1]
 - **`--re-add` is the wrong option for a brand-new disk.** It only works for a disk that was previously a member of this array (the same disk, put back). A new blank disk has no RAID metadata, so `--re-add` fails. Use **`--add`** directly (the command in your history at step 539).
 - The new disk name may differ from the one you removed. Always check `lsblk` first, then use the name shown.
 - The new disk must be at least as large as the surviving disk, or `--add` will fail.
+
+---
+
+### 4) Delete the RAID 1
+
+```bash
+# Unmount the array
+sudo umount /raid-data
+
+# Stop the array
+sudo mdadm --stop /dev/md0
+
+# Verify: no md device should be listed
+cat /proc/mdstat
+
+# Wipe the RAID metadata from both member disks (confirm names with lsblk first)
+sudo mdadm --zero-superblock /dev/nvme0n2 /dev/nvme0n3
+
+# Confirm the disks are clean (no md0 under them)
+lsblk
+```
+
+### Expected Output
+
+`cat /proc/mdstat` after stopping:
+
+```
+Personalities : [raid1]
+unused devices: <none>
+```
+
+`lsblk` after the superblocks are zeroed shows `nvme0n2` and `nvme0n3` as plain disks with no `md0` under them.
+
+### Notes / Corrections
+
+- **`--stop` alone does not delete the RAID.** The metadata (superblock) stays on the disks, so the array can be assembled again (for example `mdadm --assemble --scan` or after a reboot). `--zero-superblock` on each member disk removes it for good.
+- Run `--zero-superblock` **after** `--stop`. It refuses to work on a disk that is part of a running array.
+- If the array is named `/dev/md127`, use that in place of `/dev/md0`.
+- Unmounting by mount point (`/raid-data`) or by device (`/dev/md0`) both work. If you get "target is busy", leave the directory first with `cd ~`.
+- If you added the array to `/etc/fstab` or `/etc/mdadm.conf`, delete those lines too, or the system will try to mount or assemble it at boot.
+
+---
+
+### Useful Command: Check Disks, Filesystems and RAID Layout
+
+```bash
+lsblk -o NAME,SIZE,FSTYPE,TYPE,MOUNTPOINT
+```
+
+Columns: `NAME` device name, `SIZE` capacity, `FSTYPE` filesystem or RAID signature, `TYPE` disk / raid1 / part, `MOUNTPOINT` where it is mounted.
+
+### Expected Output
+
+After creating and mounting RAID 1 (section 1):
+
+```
+NAME        SIZE FSTYPE            TYPE  MOUNTPOINT
+nvme0n1      40G                   disk
+├─nvme0n1p1   1G xfs               part  /boot
+└─nvme0n1p2  39G LVM2_member       part
+nvme0n2      20G linux_raid_member disk
+└─md0        20G ext4              raid1 /raid-data
+nvme0n3      20G linux_raid_member disk
+└─md0        20G ext4              raid1 /raid-data
+```
+
+After deleting the RAID (section 4), the member disks are plain disks again:
+
+```
+nvme0n2      20G                   disk
+nvme0n3      20G                   disk
+```
+
+### Notes
+
+- `linux_raid_member` under `FSTYPE` means the disk still has a RAID superblock. It disappears after `mdadm --zero-superblock`.
+- `md0` appears under **each** member disk with `TYPE` = `raid1`. If it shows as `md127`, the array was renamed after a reboot.
+- Run this before every `mdadm` command to confirm the correct disk names.
